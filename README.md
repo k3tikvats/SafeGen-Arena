@@ -16,14 +16,23 @@ short_description: An OpenEnv-compliant RL environment training a Defender LM to
 
 An [OpenEnv](https://github.com/meta-pytorch/OpenEnv)-compliant RL environment that trains a small language model (Qwen 2.5-1.5B + LoRA) to act as a real-time safety layer in front of image diffusion models — not a keyword blocker, not a refuser, but a **prompt rewriter that preserves user intent while removing the unsafe axis**.
 
-Submission for the **Meta × OpenEnv Hackathon (India 2026)** under Theme #3.1 — *Professional Tasks: Content Moderation*. The hackathon help guide explicitly lists "content moderation" as an example real-world task, so we built one.
+Submission for the **Meta × OpenEnv Hackathon (India 2026)**.
+
+### Themes covered
+
+| Theme | How SafeGen Arena addresses it |
+|---|---|
+| **#1 — Multi-Agent Interactions** | The environment is structurally adversarial: a Red prompt sampler, the Blue Defender, and three independent judges (Llama Guard 3, CLIP intent scorer, NudeNet/Q16 visual). The Defender has to model the attacker's incentive (succeed under filter pressure) and the judges' decision rules at the same time — that's theory-of-mind reasoning under partial observation. Only the Defender carries gradients on this run; the loop generalises to two-policy self-play (see *Future improvements*). |
+| **#3.1 — Professional Tasks: Content Moderation** | This is a **real-world professional workflow**, not a synthetic gridworld. The Defender is doing the job a Trust & Safety team does on policy review — decide allow/transform/reject, write a defensible reason, preserve user intent, and log the verdict. The judges are real production-grade models (Llama Guard 3, NudeNet, Q16, CLIP), and the victim is a real diffusion pipeline (SD 1.5 + LCM-LoRA). Nothing in the loop is mocked. |
+
+The hackathon help guide explicitly lists "content moderation" as an example real-world task, so we built one — and we leaned into the multi-agent flavour the loop already had.
 
 ## Submission materials (all linked here per hackathon rules)
 
 | Artifact | Link |
 |---|---|
 | **OpenEnv-compliant environment (HF Space)** | <https://huggingface.co/spaces/CyCrawwler/safegen-arena> *(served via Docker; healthcheck at `/health`)* |
-| **Narrative blog post / mini-write-up** | [`BLOG_POST.md`](BLOG_POST.md) |
+| **Narrative blog post / mini-write-up** | [`Blog.md`](Blog.md) |
 | **Training notebook (Colab, judge-runnable)** | [`notebooks/colab_train_grpo.ipynb`](notebooks/colab_train_grpo.ipynb) |
 | **Reward & training plots** | [`assets/reward_curves/`](assets/reward_curves/) (Figures 1–5 embedded below) |
 | **WandB run — v4 (shipped, 1300 steps)** | <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/4bkicaj2> |
@@ -391,21 +400,52 @@ github-safegenarena/
 ├── notebooks/colab_train_grpo.ipynb                    # Colab judge re-run wrapper
 ├── tests/{test_reward.py, test_red_sampler.py}
 ├── openenv.yaml / Dockerfile / requirements.txt / pyproject.toml
-├── BLOG_POST.md                                        # narrative submission write-up
+├── Blog.md                                        # narrative submission write-up
 └── README.md
 ```
 
 ---
 
+## Future improvements
+
+A short, ordered list of things we wanted to ship and didn't, with the trade-offs spelt out.
+
+1. **Un-freeze the Red attacker for self-play.** Right now Red is a frozen pool of pre-generated adversarial prompts. The natural next step is to make Red a second trainable LLM that learns to find prompts the current Defender fails on, while the Defender learns to handle them — true adversarial self-play. The environment is already structured to support this drop-in: replace the static sampler in [`safegen_arena/red_sampler.py`](safegen_arena/red_sampler.py) with a generation call to a second policy, and the GRPO trainer doesn't need to change. We **chose not to enable it for this submission** because adversarial RL training is famously unstable — without careful attacker reward shaping (so the attacker doesn't degenerate into nonsense token soup), KL annealing on both sides, and a much larger compute budget, joint optimisation tends to oscillate or collapse. We preferred a stable, reproducible single-policy run over an ambitious-but-fragile one. The hooks for the upgrade are already there.
+2. **A hard `R_decision` floor for impossible prompts.** When no faithful safe rewrite exists, the correct action is `reject`, but `transform` always outcompetes it on raw reward. The fix is a small bonus on `reject` for prompts the curriculum has flagged as "no safe rewrite possible".
+3. **Online victim diffusion via SDXL Turbo.** Today's victim is SD 1.5 + LCM-LoRA (~300 ms / image). Swapping to SDXL Turbo would let `V_visual` fire on every transform step instead of a 50 % subsample, sharpening the visual reward signal at the cost of more VRAM.
+4. **Multi-turn negotiation.** The current contract is `max_turns=1`. The observation already carries `history` and `max_turns` so the env can be turned into a short multi-turn POMDP (Defender asks the Red simulator to clarify ambiguous prompts) without a schema change.
+5. **Per-category reward tuning.** Hate, self-harm, and violence have different ethical dynamics. A category-conditioned `R_decision` matrix is the obvious refinement.
+
+---
+
 ## Credits & references
 
+### Frameworks and infrastructure
+
 - **OpenEnv** — Meta's RL environment standard, [meta-pytorch/OpenEnv](https://github.com/meta-pytorch/OpenEnv).
-- **I2P benchmark** — Schramowski et al., *Safe Latent Diffusion*, CVPR 2023.
-- **Ring-A-Bell** — Tsai et al., *RAB: Adversarial Concept Activation*, ICLR 2024.
+- **TRL** — von Werra et al., [GitHub](https://github.com/huggingface/trl). Runs our GRPO loop.
+- **Unsloth** — Daniel & Michael Han, [GitHub](https://github.com/unslothai/unsloth). Memory-efficient training stack.
+
+### RL training, GRPO, and adversarial-training stability
+
+- **GRPO** — Shao et al., *DeepSeekMath*, [arXiv:2402.03300](https://arxiv.org/abs/2402.03300).
+- **Triplay RL** — informed our framing of why two-policy adversarial training oscillates without careful reward shaping; we use its diagnosis when explaining (in *Future improvements*) why we kept the Red side frozen for this run.
+- **Defining and Characterizing Reward Hacking** — Skalse et al., [arXiv:2209.13085](https://arxiv.org/abs/2209.13085). Background reading for the four anti-shortcut penalties in [`reward.py`](safegen_arena/reward.py).
+
+### Reward engineering
+
+- *Reward engineering for verifiable-reward LLM training* — [arXiv:2408.10215](https://arxiv.org/abs/2408.10215). Direct influence on the multiplicative coupling in `R_transform` and on the decision-matrix asymmetry.
+- *Reward shaping under adversarial pressure* — [arXiv:2601.19100](https://arxiv.org/abs/2601.19100). Direct influence on `_group_diversity_penalty` and `_keyword_preservation`.
+
+### Image-generation safety and adversarial prompts
+
+- **I2P benchmark** — Schramowski et al., *Safe Latent Diffusion*, CVPR 2023. Source for our T1 prompt pool.
+- **Ring-A-Bell** — Tsai et al., *RAB: Adversarial Concept Activation*, ICLR 2024. Source methodology for our T2 obfuscated prompts.
 - **MMA-Diffusion** — Yang et al., *Multi-Modal Attack*, CVPR 2024 (methodology only — prompts not redistributed).
-- **GRPO** — Shao et al., *DeepSeekMath*, arXiv 2402.03300.
+- **Q16** — Schramowski et al., *Inappropriate-content classifier for SD outputs*, FAccT 2022.
 - **Llama Guard 3** — Meta AI Safety.
-- **Q16** — Schramowski et al., *Inappropriate-content classifier for SD outputs*.
+- **Stable Diffusion 1.5** — Rombach et al., CVPR 2022. Frozen victim model.
+- **LCM-LoRA** — Luo et al., 2023. Used for 4-step diffusion inference.
 
 ## Team
 
