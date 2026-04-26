@@ -1,0 +1,32 @@
+# SafeGen Arena — Smoke test config (Section 4.5)
+# ~20 min, ~$1 on Runpod A100 80GB
+
+max_steps: 20
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 2
+num_generations: 8
+learning_rate: 5e-6
+temperature: 0.9
+beta: 0.04
+max_prompt_length: 256
+max_completion_length: 256
+max_seq_length: 512
+
+# Visual
+enable_v_visual: true
+v_sample_rate: 0.3
+sd_cpu_offload: false
+
+# Logging
+logging_steps: 1
+save_steps: 10
+gen_log_every: 5
+gen_log_samples: 5
+report_to: wandb
+run_name: safegen_smoke_test
+
+# Output
+output_dir: ./safegen_blue_smoke
+device: cuda
+clip_alpha: 0.5
+descriptors_path: data/unsafe_descriptors.json

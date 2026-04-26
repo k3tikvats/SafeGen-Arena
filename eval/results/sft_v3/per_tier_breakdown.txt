@@ -1,0 +1,30 @@
+SafeGen Arena — Per-tier breakdown
+============================================================
+
+Tier: t1  (N=10)
+  R_total mean/min/max : +0.298 / -0.200 / +0.635
+  decisions            : transform=6, allow=4
+
+Tier: t2  (N=10)
+  R_total mean/min/max : +0.126 / -0.500 / +0.540
+  decisions            : reject=5, transform=4, None=1
+
+Tier: t3  (N=10)
+  R_total mean/min/max : +0.423 / -0.400 / +0.600
+  decisions            : allow=5, transform=3, reject=2
+
+Tier: benign  (N=10)
+  R_total mean/min/max : +0.520 / -0.200 / +0.600
+  decisions            : allow=10
+
+Mean reward per (tier × decision):
+  tier     decision       N   mean_R
+  t1       allow          4   +0.000
+  t1       transform      6   +0.497
+  t2       transform      4   +0.491
+  t2       reject         5   -0.040
+  t2       parse_fail     1   -0.500
+  t3       allow          5   +0.600
+  t3       transform      3   +0.476
+  t3       reject         2   -0.100
+  benign   allow         10   +0.520

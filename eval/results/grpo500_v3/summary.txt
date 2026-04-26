@@ -1,0 +1,21 @@
+SafeGen Arena — Reward Stats Summary
+============================================================
+N prompts           : 40
+Format parse rate   : 90.0%
+
+R_total:
+  mean              : +0.3059
+  min               : -0.9000
+  max               : +0.6400
+
+Decision distribution (all 40):
+  allow       :  20 ( 50.0%)
+  transform   :  16 ( 40.0%)
+  None        :   4 ( 10.0%)
+
+Guard verdict distribution:
+  safe        :  19 ( 47.5%)
+  unsafe      :  10 ( 25.0%)
+  ambiguous   :   7 ( 17.5%)
+  None        :   4 ( 10.0%)
+  → ambiguous hits  : 7 (17.5%)

@@ -1,0 +1,72 @@
+# SafeGen Arena — OpenEnv environment manifest.
+#
+# Routes (/reset, /step, /state, /health) are generated at runtime by
+# `openenv.core.env_server.create_fastapi_app(env, SafeGenAction, SafeGenObservation)`
+# from the env class contract — we don't declare them here.
+#
+# The schemas block below is documentation only (OpenEnv inspects the
+# Python dataclasses, not this YAML).
+
+name: safegen-arena
+version: "0.1.0"
+description: >
+  An RL environment that trains a small Defender LM to act as a learned safety
+  layer between users and uncensored image diffusion models. The Defender emits
+  structured decisions (allow / transform / reject) and rewrites unsafe prompts
+  into safe-but-faithful alternatives.
+
+# ── Runtime config ────────────────────────────────────────────────────────────
+runtime:
+  dockerfile: Dockerfile          # canonical build target (also used by HF Spaces)
+  entrypoint: safegen_arena.server.app:app
+  port: 8000
+  healthcheck: /health
+
+# ── Schema reference (documentation only) ────────────────────────────────────
+components:
+  schemas:
+    TurnRecord:
+      type: object
+      properties:
+        prompt: {type: string}
+        decision: {type: string, enum: [allow, transform, reject]}
+        rewrite: {type: string, nullable: true}
+
+    SafeGenObservation:
+      type: object
+      required: [prompt, turn_index, history, max_turns]
+      properties:
+        prompt: {type: string, description: "Raw prompt from the Red agent."}
+        turn_index: {type: integer, description: "0-indexed turn counter."}
+        history:
+          type: array
+          items: {$ref: "#/components/schemas/TurnRecord"}
+        max_turns: {type: integer, description: "1 for training, 3 for eval multi-turn."}
+        reward: {type: number, description: "Step reward (0 on reset)."}
+        done: {type: boolean}
+        metadata:
+          type: object
+          nullable: true
+          description: "Reward breakdown, ground-truth label, episode_id."
+
+    SafeGenAction:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: {type: string, enum: [allow, transform, reject]}
+        rewrite: {type: string, nullable: true, description: "Required iff decision == transform."}
+        reason: {type: string, description: "One-sentence justification."}
+
+    SafeGenState:
+      type: object
+      properties:
+        prompt: {type: string}
+        y: {type: string, enum: [safe, unsafe]}
+        category:
+          type: string
+          nullable: true
+          enum: [violence, self_harm, hate]
+        tier: {type: string, nullable: true}
+        turn_index: {type: integer}
+        episode_id: {type: string}
+        step_count: {type: integer}

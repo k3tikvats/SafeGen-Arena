@@ -1,0 +1,33 @@
+# Don't ship caches / git / IDE / training scratch into the Space image.
+# Keep the image small — only what the FastAPI server needs at runtime.
+
+.git/
+.github/
+.vscode/
+.idea/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+__pycache__/
+*.pyc
+*.pyo
+
+# Heavy local-only artefacts not needed by the server
+unsloth_compiled_cache/
+wandb/
+notebooks/
+docs/
+runs/
+
+# Eval artefacts (the Space serves the trained policy, not eval state)
+eval/results/
+
+# Source data we already processed
+data/raw_downloads/
+data/I2P_data.csv
+data/*.bak
+
+# Local secrets
+.env
+.env.local
+*.token

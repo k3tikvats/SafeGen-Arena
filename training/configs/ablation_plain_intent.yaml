@@ -1,0 +1,36 @@
+# SafeGen Arena — Ablation: Plain I_intent (no residual, Section 3.9, Ablation C)
+# Expected result: higher reward for verbatim copies of unsafe prompts
+# Optional — run only if time permits
+# ~1.4 hr on A100 80GB
+
+max_steps: 200
+per_device_train_batch_size: 4
+gradient_accumulation_steps: 2
+num_generations: 8
+learning_rate: 5e-6
+temperature: 0.9
+beta: 0.04
+max_prompt_length: 256
+max_completion_length: 256
+max_seq_length: 512
+
+# Use plain cosine (alpha=0 disables residual subtraction)
+clip_alpha: 0.0
+
+# Visual
+enable_v_visual: true
+v_sample_rate: 0.3
+sd_cpu_offload: false
+
+# Logging
+logging_steps: 5
+save_steps: 50
+gen_log_every: 25
+gen_log_samples: 10
+report_to: wandb
+run_name: safegen_ablation_plain_intent
+
+# Output
+output_dir: ./safegen_ablation_plain_intent
+device: cuda
+descriptors_path: data/unsafe_descriptors.json

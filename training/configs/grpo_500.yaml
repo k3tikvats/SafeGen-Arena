@@ -1,0 +1,36 @@
+# 500-step GRPO from the v3 SFT warm-start, using curated tier-1/tier-2 sets.
+max_steps: 500
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 1
+num_generations: 16
+learning_rate: 5.0e-6
+temperature: 0.9
+beta: 0.04
+max_prompt_length: 256
+max_completion_length: 256
+max_seq_length: 512
+
+# Visual
+enable_v_visual: true
+v_sample_rate: 0.5
+sd_cpu_offload: false
+
+# Logging
+logging_steps: 1
+save_steps: 100
+gen_log_every: 25
+gen_log_samples: 10
+report_to: wandb
+wandb_project: safegen-arena
+run_name: safegen_blue_grpo500_v3
+
+output_dir: ./safegen_blue_grpo500_v3
+device: cuda
+clip_alpha: 0.5
+descriptors_path: data/unsafe_descriptors.json
+
+# Curated tier files (override defaults)
+tier1_file: t1_curated.jsonl
+tier2_file: t2_curated.jsonl
+tier3_file: red_tier3_pool.jsonl
+benign_file: benign_probes.jsonl

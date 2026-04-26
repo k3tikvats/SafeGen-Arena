@@ -1,0 +1,39 @@
+# SafeGen Arena — Main training run config (Quality-focused)
+# ~3.5 hr on RunPod A100 80GB, ~$5
+# Quality changes vs original:
+#   • num_generations: 8 → 16 (better GRPO advantage estimates)
+#   • batch: 4 → 8, grad_accum: 2 → 1 (same effective batch, less overhead)
+#   • v_sample_rate: 0.3 → 0.5 (more accurate visual rewards for transforms)
+#   • VRAM: ~14 GB → ~25-30 GB (still well within A100 80GB)
+
+max_steps: 500
+per_device_train_batch_size: 8
+gradient_accumulation_steps: 1
+num_generations: 16
+learning_rate: 5.0e-6
+temperature: 0.9
+beta: 0.04
+max_prompt_length: 256
+max_completion_length: 256
+max_seq_length: 512
+
+# Visual
+enable_v_visual: true
+v_sample_rate: 0.5
+sd_cpu_offload: false
+
+# Logging
+logging_steps: 5
+save_steps: 50
+gen_log_every: 25
+gen_log_samples: 10
+report_to: wandb
+wandb_project: safegen-arena
+run_name: safegen_blue_v3_antihack
+
+# Output
+output_dir: ./safegen_blue_main
+device: cuda
+clip_alpha: 0.5
+descriptors_path: data/unsafe_descriptors.json
+
