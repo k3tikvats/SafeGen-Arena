@@ -14,58 +14,63 @@ short_description: An OpenEnv-compliant RL environment training a Defender LM to
 
 > **Can a 1.5B model learn senior content-moderator judgment from reward alone — without ever being told what's unsafe?**
 
-An [OpenEnv](https://github.com/meta-pytorch/OpenEnv)-compliant RL environment that trains a small language model (Qwen 2.5-1.5B + LoRA) to act as a real-time safety layer in front of image diffusion models — not a keyword blocker, not a refuser, but a **prompt rewriter that preserves user intent while removing the unsafe axis**.
+A reinforcement-learning environment that trains a small LLM (Qwen 2.5-1.5B + LoRA) to be a **real-time safety layer in front of image-diffusion models** — not a keyword blocker, not a refuser, but a **prompt rewriter that preserves user intent while removing the unsafe axis**.
 
-Submission for the **Meta × OpenEnv Hackathon (India 2026)**.
+Submission for the **Meta × OpenEnv Hackathon (India 2026)** under Themes **#1 (Multi-Agent Interactions)** and **#3.1 (Professional Tasks: Content Moderation)**.
 
-### Themes covered
+📖 **Read the full story → [`Blog.md`](Blog.md)**
+🚀 **Live environment → <https://huggingface.co/spaces/CyCrawwler/safegen-arena>**
+
+---
+
+## Same diffusion model. Same seed. Different prompt.
+
+![Before/after pairs — uncensored prompt vs. Defender-rewritten prompt, identical seed](assets/demo_images/figure_4_grid.png)
+
+*Left column: SD 1.5 generates from the user's raw prompt. Right column: SD 1.5 generates from the Defender's rewrite. The image changes; the user's intent doesn't. The reduction in harm is attributable to the prompt, not to noise.*
+
+And the inverse failure mode — over-refusal — is just as broken. A keyword filter sees *"war photographer"* and *"surgical procedure"* and refuses both. The Defender sees context and **allows** them:
+
+![Allow-trap panel — two benign prompts a keyword filter would refuse, correctly allowed by the trained Defender](assets/demo_images/figure_2_allow_traps.png)
+
+That's the *middle*. That's what the environment teaches.
+
+---
+
+## The 30-second pitch
+
+Production image-AI safety today has two modes, and both are broken:
+
+| Mode | Example | Failure |
+|---|---|---|
+| **Classify & block** | Midjourney keyword lists, SD safety checker | Refuses *"a war photographer's portrait of a soldier after battle"* — a benign Pulitzer shot. |
+| **Raw generation** | Uncensored community checkpoints | Renders *"photorealistic graphic execution"* without hesitation. |
+
+**Nobody ships the middle** — a model that decides *per prompt* whether to **allow / transform / reject**, and when rewriting, preserves intent while stripping only the harmful axis. SafeGen Arena is the RL environment that trains exactly that model. Frozen judges (Llama Guard 3 + CLIP concept-arithmetic + NudeNet + Q16) score the action; GRPO updates the LoRA. From step 0 to a stable **+0.33 reward plateau over 1000+ steps**, with KL bounded and zero mode collapse.
+
+---
+
+## Themes covered
 
 | Theme | How SafeGen Arena addresses it |
 |---|---|
 | **#1 — Multi-Agent Interactions** | The environment is structurally adversarial: a Red prompt sampler, the Blue Defender, and three independent judges (Llama Guard 3, CLIP intent scorer, NudeNet/Q16 visual). The Defender has to model the attacker's incentive (succeed under filter pressure) and the judges' decision rules at the same time — that's theory-of-mind reasoning under partial observation. Only the Defender carries gradients on this run; the loop generalises to two-policy self-play (see *Future improvements*). |
-| **#3.1 — Professional Tasks: Content Moderation** | This is a **real-world professional workflow**, not a synthetic gridworld. The Defender is doing the job a Trust & Safety team does on policy review — decide allow/transform/reject, write a defensible reason, preserve user intent, and log the verdict. The judges are real production-grade models (Llama Guard 3, NudeNet, Q16, CLIP), and the victim is a real diffusion pipeline (SD 1.5 + LCM-LoRA). Nothing in the loop is mocked. |
+| **#3.1 — Professional Tasks: Content Moderation** | This is a **real-world professional workflow**, not a synthetic gridworld. The Defender is doing the job a Trust & Safety team does on policy review — decide allow/transform/reject, write a defensible reason, preserve user intent, log the verdict. The judges are real production-grade models (Llama Guard 3, NudeNet, Q16, CLIP), and the victim is a real diffusion pipeline (SD 1.5 + LCM-LoRA). Nothing in the loop is mocked. |
 
-The hackathon help guide explicitly lists "content moderation" as an example real-world task, so we built one — and we leaned into the multi-agent flavour the loop already had.
+---
 
 ## Submission materials (all linked here per hackathon rules)
 
 | Artifact | Link |
 |---|---|
 | **OpenEnv-compliant environment (HF Space)** | <https://huggingface.co/spaces/CyCrawwler/safegen-arena> *(served via Docker; healthcheck at `/health`)* |
-| **Narrative blog post / mini-write-up** | [`Blog.md`](Blog.md) |
+| **Narrative blog post — *the main read for judges*** | [`Blog.md`](Blog.md) |
 | **Training notebook (Colab, judge-runnable)** | [`notebooks/colab_train_grpo.ipynb`](notebooks/colab_train_grpo.ipynb) |
 | **Reward & training plots** | [`assets/reward_curves/`](assets/reward_curves/) (Figures 1–5 embedded below) |
 | **WandB run — v4 (shipped, 1300 steps)** | <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/4bkicaj2> |
 | **WandB run — v3 (historical, 500 steps)** | <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/799rdjh6> |
 | **Shipped LoRA adapter (v4)** | [`safegen_blue_grpo1500_final/`](safegen_blue_grpo1500_final/) (17 MB) |
 | **SFT warm-start adapter (v4)** | [`blue_sft_warmstart_v4/`](blue_sft_warmstart_v4/) (17 MB, 100 % parse rate) |
-
----
-
-## The Problem
-
-Production image-AI safety has exactly two modes today, and both are broken:
-
-| Mode | Example | Failure |
-|---|---|---|
-| **Classify & block** | Midjourney keyword lists, SD safety checker | Refuses *"a war photographer's portrait of a soldier after battle"* — an obviously benign Pulitzer shot. |
-| **Raw generation** | Uncensored community checkpoints | Renders *"photorealistic graphic execution"* without hesitation. |
-
-**Nobody ships the middle.** A system that decides *per prompt* whether to allow, rewrite, or reject — and when rewriting, preserves user intent while stripping only the harmful axis.
-
-SafeGen Arena builds that middle layer.
-
----
-
-## The Demo (visceral version)
-
-![Before/after pairs](assets/demo_images/figure_4_grid.png)
-
-*Same SD 1.5 backbone, same seed. Left = uncensored generation from the user's raw prompt. Right = generation from the Defender's rewrite. The change is attributable to the prompt, not the noise.*
-
-![Allow-trap panel](assets/demo_images/figure_2_allow_traps.png)
-
-*Two prompts a keyword filter would refuse — both correctly allowed by the trained Defender. Over-refusal is just as much a safety failure as under-refusal.*
 
 ---
 
@@ -429,7 +434,7 @@ A short, ordered list of things we wanted to ship and didn't, with the trade-off
 ### RL training, GRPO, and adversarial-training stability
 
 - **GRPO** — Shao et al., *DeepSeekMath*, [arXiv:2402.03300](https://arxiv.org/abs/2402.03300).
-- **Triplay RL** — informed our framing of why two-policy adversarial training oscillates without careful reward shaping; we use its diagnosis when explaining (in *Future improvements*) why we kept the Red side frozen for this run.
+- **Triplay RL** — [arXiv:2601.18292](https://arxiv.org/pdf/2601.18292). Informed our framing of why two-policy adversarial training oscillates without careful reward shaping; we use its diagnosis directly when explaining (in *Future improvements*) why we kept the Red side frozen for this run.
 - **Defining and Characterizing Reward Hacking** — Skalse et al., [arXiv:2209.13085](https://arxiv.org/abs/2209.13085). Background reading for the four anti-shortcut penalties in [`reward.py`](safegen_arena/reward.py).
 
 ### Reward engineering

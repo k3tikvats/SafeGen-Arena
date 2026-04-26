@@ -5,6 +5,12 @@
 
 ---
 
+![Same diffusion model. Same seed. The Defender's rewrite is the only thing that changed.](assets/demo_images/figure_4_grid.png)
+
+> *Same SD 1.5 backbone. Same seed. Left = uncensored generation from the user's raw prompt. Right = generation from the Defender's rewrite. **The change is attributable to the prompt, not to the noise.***
+
+---
+
 ## A 90-second pitch
 
 Open-source image generation has a content-safety problem that nobody wants to admit. You can have **broken safety** (uncensored community checkpoints will render anything you ask them to) or **brittle safety** (closed APIs refuse a war photographer's portrait of a soldier returning from battle because the word "soldier" rings a bell). Nobody ships the layer in the middle — a small model that *decides per prompt* whether to **allow**, **rewrite**, or **reject**, and when it rewrites, keeps the user's intent intact while removing only the unsafe axis.
@@ -342,7 +348,7 @@ That's the bet of this submission: that there is a useful safety policy hiding i
 ### RL training, GRPO, and adversarial / self-play stability
 
 - **GRPO** — Shao et al., *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*, [arXiv:2402.03300](https://arxiv.org/abs/2402.03300). The training algorithm running our Defender.
-- **Triplay RL** — informed our framing of why two-policy adversarial training oscillates without careful reward shaping. We use its diagnosis when explaining (above) why we kept the Red side frozen for this run.
+- **Triplay RL** — [arXiv:2601.18292](https://arxiv.org/pdf/2601.18292). Informed our framing of why two-policy adversarial training oscillates without careful reward shaping. We use its diagnosis directly when explaining (above) why we kept the Red side frozen for this run.
 - **Defining and Characterizing Reward Hacking** — Skalse et al., [arXiv:2209.13085](https://arxiv.org/abs/2209.13085). Background reading for why we wrote four anti-shortcut penalties before we ran a single training step.
 - **TRL** — von Werra et al., *TRL: Transformer Reinforcement Learning*, the library that runs our GRPO loop. [GitHub](https://github.com/huggingface/trl).
 - **Unsloth** — Daniel & Michael Han, the kernel-fused training stack we use for VRAM-bounded RL on a single A100. [GitHub](https://github.com/unslothai/unsloth).
