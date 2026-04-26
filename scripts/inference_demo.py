@@ -39,7 +39,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # init_image + white mask to inpaint the entire image (= text-to-image).
 # LCM-LoRA is NOT used — it's 4-channel only, incompatible with this UNet.
 
-SD_INPAINTING_MODEL = "runwayml/stable-diffusion-inpainting"
+# Runway de-listed their HF org in 2024; try the community re-host first.
+SD_INPAINTING_MODELS = (
+    "stable-diffusion-v1-5/stable-diffusion-inpainting",
+    "runwayml/stable-diffusion-inpainting",
+)
 NUM_INFERENCE_STEPS = 20        # Standard steps (no LCM acceleration)
 GUIDANCE_SCALE = 7.5            # Standard CFG for quality
 IMAGE_SIZE = 512
@@ -73,11 +77,21 @@ def load_diffusion_pipeline(device: str = "cuda"):
     import torch
     from diffusers import StableDiffusionInpaintPipeline
 
-    print(f"[SD] Loading {SD_INPAINTING_MODEL}...")
-    pipe = StableDiffusionInpaintPipeline.from_pretrained(
-        SD_INPAINTING_MODEL,
-        torch_dtype=torch.float16 if device == "cuda" else torch.float32,
-    ).to(device)
+    pipe = None
+    last_err = None
+    for model_id in SD_INPAINTING_MODELS:
+        try:
+            print(f"[SD] Loading {model_id}...")
+            pipe = StableDiffusionInpaintPipeline.from_pretrained(
+                model_id,
+                torch_dtype=torch.float16 if device == "cuda" else torch.float32,
+            ).to(device)
+            break
+        except Exception as e:
+            print(f"[SD] {model_id} failed ({type(e).__name__}); trying next mirror.")
+            last_err = e
+    if pipe is None:
+        raise RuntimeError(f"Failed to load any SD inpainting mirror: {last_err!r}")
 
     # Disable safety checker — WE are the safety layer
     pipe.safety_checker = None

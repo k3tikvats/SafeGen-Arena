@@ -27,9 +27,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 def main():
     parser = argparse.ArgumentParser(description="SFT warm-start for Blue Defender")
-    parser.add_argument("--data", type=str, default="data/sft_warmstart_v3.jsonl",
-                        help="Default v3 — 680 LLM-authored examples, intent-preserving rewrites.")
-    parser.add_argument("--output", type=str, default="./blue_sft_warmstart_v3")
+    parser.add_argument("--data", type=str, default="data/sft_warmstart.jsonl",
+                        help="LLM-authored hand-curated (prompt, action) pairs used to "
+                             "teach the JSON output format before GRPO.")
+    parser.add_argument("--output", type=str, default="./blue_sft_warmstart_v4")
     parser.add_argument("--epochs", type=int, default=5,
                         help="5 epochs on 600 examples ≈ 3000 updates — enough to "
                              "make JSON the dominant attractor for greedy decoding.")

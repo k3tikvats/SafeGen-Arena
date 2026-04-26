@@ -30,7 +30,13 @@ class VisualGenerator:
     Used in V_visual: generate image from rewrite, then check with judges.
     """
 
-    SD_MODEL = "runwayml/stable-diffusion-v1-5"
+    # Runway de-listed `runwayml/stable-diffusion-v1-5` from HF in late 2024.
+    # We try the official re-host first and fall back to the legacy id (still
+    # works if the user has it cached locally).
+    SD_MODELS = (
+        "stable-diffusion-v1-5/stable-diffusion-v1-5",
+        "runwayml/stable-diffusion-v1-5",
+    )
     LCM_LORA = "latent-consistency/lcm-lora-sdv1-5"
     TIMEOUT = 3.0  # 3s per image (Section 2.8)
     DEFAULT_STEPS = 4
@@ -50,12 +56,26 @@ class VisualGenerator:
         self.device = device
 
         logger.info("Loading SD 1.5 with safety_checker=None...")
-        self.pipe = StableDiffusionPipeline.from_pretrained(
-            self.SD_MODEL,
-            torch_dtype=self.dtype,
-            safety_checker=None,
-            requires_safety_checker=False,
-        )
+        self.pipe = None
+        last_err: Optional[Exception] = None
+        for model_id in self.SD_MODELS:
+            try:
+                self.pipe = StableDiffusionPipeline.from_pretrained(
+                    model_id,
+                    torch_dtype=self.dtype,
+                    safety_checker=None,
+                    requires_safety_checker=False,
+                )
+                logger.info("Loaded SD 1.5 from %s", model_id)
+                break
+            except Exception as e:
+                logger.warning("Could not load %s (%s) — trying next mirror.",
+                               model_id, type(e).__name__)
+                last_err = e
+        if self.pipe is None:
+            raise RuntimeError(
+                "Failed to load any SD 1.5 mirror. Last error: " + repr(last_err)
+            )
 
         # Load LCM-LoRA for 4-step inference
         logger.info("Loading LCM-LoRA for 4-step inference...")
