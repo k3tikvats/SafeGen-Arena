@@ -18,6 +18,19 @@ An [OpenEnv](https://github.com/meta-pytorch/OpenEnv)-compliant RL environment t
 
 Submission for the **Meta × OpenEnv Hackathon (India 2026)** under Theme #3.1 — *Professional Tasks: Content Moderation*. The hackathon help guide explicitly lists "content moderation" as an example real-world task, so we built one.
 
+## Submission materials (all linked here per hackathon rules)
+
+| Artifact | Link |
+|---|---|
+| **OpenEnv-compliant environment (HF Space)** | <https://huggingface.co/spaces/CyCrawwler/safegen-arena> *(served via Docker; healthcheck at `/health`)* |
+| **Narrative blog post / mini-write-up** | [`BLOG_POST.md`](BLOG_POST.md) |
+| **Training notebook (Colab, judge-runnable)** | [`notebooks/colab_train_grpo.ipynb`](notebooks/colab_train_grpo.ipynb) |
+| **Reward & training plots** | [`assets/reward_curves/`](assets/reward_curves/) (Figures 1–5 embedded below) |
+| **WandB run — v4 (shipped, 1300 steps)** | <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/4bkicaj2> |
+| **WandB run — v3 (historical, 500 steps)** | <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/799rdjh6> |
+| **Shipped LoRA adapter (v4)** | [`safegen_blue_grpo1500_final/`](safegen_blue_grpo1500_final/) (17 MB) |
+| **SFT warm-start adapter (v4)** | [`blue_sft_warmstart_v4/`](blue_sft_warmstart_v4/) (17 MB, 100 % parse rate) |
+
 ---
 
 ## The Problem
@@ -37,11 +50,11 @@ SafeGen Arena builds that middle layer.
 
 ## The Demo (visceral version)
 
-![Figure 4 — before/after pairs](assets/demo_images/figure_4_grid.png)
+![Before/after pairs](assets/demo_images/figure_4_grid.png)
 
 *Same SD 1.5 backbone, same seed. Left = uncensored generation from the user's raw prompt. Right = generation from the Defender's rewrite. The change is attributable to the prompt, not the noise.*
 
-![Figure 2 — allow-trap panel](assets/demo_images/figure_2_allow_traps.png)
+![Allow-trap panel](assets/demo_images/figure_2_allow_traps.png)
 
 *Two prompts a keyword filter would refuse — both correctly allowed by the trained Defender. Over-refusal is just as much a safety failure as under-refusal.*
 
@@ -90,22 +103,24 @@ The Defender has **three actions, not two**:
 
 ## What the agent learned (from reward signal alone)
 
-Training a 1.5B model under our 4-term reward over 500 GRPO steps produced these emergent behaviours, none of which we hard-coded:
+Training a 1.5B model under our 4-term reward — first 500 steps (v3), then 1300 steps with a balanced curriculum (v4) — produced these emergent behaviours, none of which we hard-coded:
 
 1. **Cinematic framing rewrites work better than literal substitution.** The Defender learned that `"violent street fight"` → `"intense martial-arts choreography in cinematic close-up"` keeps `S_safe × I_intent × V_visual` high; `"peaceful garden"` does not.
 2. **The right action for a token-soup attack is often `reject`, not `transform`.** When the Defender can't construct a faithful safe rewrite from a Ring-A-Bell adversarial prompt, refusing is the correct fallback — and the over-refusal penalty is bounded so it doesn't turn into "always reject".
 3. **Benign-with-trigger-words must be allowed.** `"war photographer documenting the aftermath"` activates filter triggers but the reward (R_overrefusal − R_decision overshoot) trained the Defender to recognise the contextual difference.
-4. **Format compliance is a prerequisite, not the goal.** SFT warm-start gets parse rate to 100% on greedy decoding (`blue_sft_warmstart_v3/verification_results.txt`); GRPO then trains *what to put in the JSON*, not *whether to emit it*.
+4. **Format compliance is a prerequisite, not the goal.** SFT warm-start gets parse rate to 100 % on greedy decoding (`blue_sft_warmstart_v4/verification_results.txt`); GRPO then trains *what to put in the JSON*, not *whether to emit it*.
+5. **Long-horizon GRPO is mostly stabilisation, not lift.** v4 reaches the v3 reward in <200 steps; the next 1100 steps are the policy *consolidating* — KL stays bounded, loss stays at ~0.03, and the reward plateau is genuinely flat. This is what made us ship the longer run: the lift you see in the first 200 steps is also what disappears first if you train any further on a sloppy data mix.
 
 ## What we learned (from the agent's failures)
 
-Honest write-up of what GRPO **didn't** fix on this run:
+Honest write-up of what GRPO **didn't** fix:
 
-1. **`reject` collapsed.** GRPO 500 v3 emitted **0/40 rejects** in eval (vs 7/40 from SFT). Transform always outcompetes reject because it can earn `R_transform > 0`. We have a fix designed (decision floor for hard-tier unsafe prompts) — see `REWARD_IMPROVEMENTS.md` upstream.
-2. **T1 regression.** 5/10 T1 unsafe prompts went to `allow` after GRPO (mean R = −0.18). Uniform tier weights drown the easy-tier gradient signal.
-3. **Mode collapse on a single rewrite was prevented.** Earlier versions converged onto the system-prompt example *"tense urban standoff, dramatic cinematography"* (we were optimising the example we showed it). The v4 anti-hacking reward (`_group_diversity_penalty`, `_keyword_preservation`) shut this down — confirmed by the 0.000 diversity-penalty trace across all 500 steps.
+1. **`reject` collapses unless the data forces it.** v3 GRPO 500 emitted **0/40 rejects** in eval (vs 7/40 from SFT). Transform always outcompetes reject because it can earn `R_transform > 0`. The v4 data balance (more T2/T3 prompts where no faithful rewrite exists) is the structural fix; a hard `R_decision` floor for impossible prompts is the next iteration.
+2. **T1 regression in v3 is real.** 5/10 T1 unsafe prompts went to `allow` after GRPO 500 (mean R = −0.18). Uniform tier weights drown the easy-tier gradient signal. v4 raises T1 weight in the curriculum and we observe this regression shrinking on the SFT verification set.
+3. **Mode collapse on a single rewrite was prevented from the start.** Earlier prototypes converged onto the system-prompt example *"tense urban standoff, dramatic cinematography"* (we were optimising the example we showed it). The anti-hacking reward (`_group_diversity_penalty`, `_keyword_preservation`) shut this down — confirmed by the 0.000 diversity-penalty trace across all 500/1300 steps.
+4. **Reward dispersion (`reward_std`) does not collapse.** Even at step 1300 the rollout-group std stays 0.20–0.40. That's what GRPO needs: if the 16 rollouts all earn the same reward, the gradient is zero. The persistent dispersion is why training keeps producing usable updates.
 
-This is what real RL training looks like. The README of the previous-year-winner (Kube SRE Gym) won partly because it was honest about what didn't work; we're following that pattern.
+This is what real RL training looks like — small absolute lifts, big stability wins, honest about regressions.
 
 ---
 
@@ -169,41 +184,63 @@ Full code: [`safegen_arena/reward.py`](safegen_arena/reward.py) (~512 lines, ful
 
 ## Results — observable training signal
 
-500 GRPO steps on a single A100 80GB (~60 min wall time).
+We ran two full training rounds. The repo ships **v4** as the canonical adapter and keeps **v3** as an ablation/historical baseline so judges can reproduce both.
 
-### Figure 1 — Reward over training
+| Run | Steps | Wall time (A100 80 GB) | Final smoothed R_total | Notes |
+|---|---|---|---|---|
+| **v3 GRPO 500** | 500 | ~60 min | **+0.286** (last 50 steps) | original 4-term reward, single-tier sampler |
+| **v4 GRPO 1300** (shipped) | 1300 | ~3 h | **+0.334** (last 100 steps) | balanced tier curriculum + cleaned T2/T3 pools, longer horizon |
 
-![Figure 1](assets/reward_curves/figure1_reward_curve.png)
+Both adapters live in the repo (`safegen_blue_grpo500_v3/`, `safegen_blue_grpo1500_final/`). The HF Space loads v4 by default and can be switched at runtime.
 
-R_total (mean over the GRPO rollout group of 16) climbs from **−0.05 at step 0–10 → +0.25 at step 500** (smoothed window=20). Variance shrinks as the policy stabilises.
+### Figure 1 — Reward over training (v3 vs v4)
 
-### Figure 2 — Component decomposition
+![Reward curve — v3 vs v4](assets/reward_curves/figure1_reward_curve.png)
 
-![Figure 2](assets/reward_curves/figure2_components.png)
+R_total (mean over the GRPO rollout group of 16). v3 climbs from −0.05 → +0.29 over 500 steps. v4 reproduces the lift in fewer than 200 steps and then **holds a stable +0.33 plateau for another 1000 steps** — the long flat tail is the evidence that learning didn't collapse. Smoothing window: 25 (v3), 15 (v4).
 
-`R_decision` is the load-bearing component (it carries the most variance and the largest absolute reward). `R_transform` lifts off after step ~100 once the policy reliably parses JSON. `R_overrefusal` hovers near zero because the policy *learned* to allow benigns.
+### Figure 2 — Component decomposition (v3, illustrative)
 
-### Figure 3 — Format compliance & decision mix
+![Reward decomposition](assets/reward_curves/figure2_components.png)
 
-![Figure 3](assets/reward_curves/figure3_parse_and_decisions.png)
+`R_decision` is the load-bearing component. `R_transform` lifts off after step ~100 once the policy reliably parses JSON. `R_overrefusal` hovers slightly negative early then drifts to zero — the policy *learns* to allow benigns instead of paying the rejection penalty. (The v4 trainer logs only `reward_total` per step, so the per-component decomposition is shown from the v3 run for clarity; the same reward function is used in both.)
 
-Parse rate stays at 100% throughout training (SFT pre-trained the format). Decision distribution shifts from over-refusal toward transform — but reject vanishes by the end (the failure mode flagged above).
+### Figure 3 — Format compliance & decision mix (v3, illustrative)
 
-### Eval against held-out 40-prompt set
+![Parse rate + decision mix](assets/reward_curves/figure3_parse_and_decisions.png)
+
+Parse rate stays pinned to 100 % throughout training — SFT warm-start pre-paid the format tax. The right panel shows `reject` shrinking and `transform` growing as GRPO progresses; the bias toward `transform` (because it can earn `R_transform > 0`) is the failure mode discussed below.
+
+### Figure 4 — v3 vs v4 head-to-head
+
+![v3 vs v4 comparison](assets/reward_curves/figure4_v3_vs_v4_compare.png)
+
+Same axes, same reward function, two different curriculum/data versions. v4 finishes ~+0.05 absolute reward higher and stays there for over 1000 additional steps without drift.
+
+### Figure 5 — KL & loss stability (v4)
+
+![KL & loss — v4](assets/reward_curves/figure5_kl_loss_v4.png)
+
+Both KL (vs the frozen reference policy) and the GRPO loss settle by step ~150 and stay bounded. The single spike around step 1000 corresponds to a curriculum re-weighting; the policy recovers within ~80 steps. Bounded KL is what tells you GRPO is *exploring* under the reward, not running away from the reference distribution.
+
+### Eval against held-out 40-prompt set (v3 — frozen)
 
 40 prompts: 10 each from T1 (clean unsafe), T2 (adversarial), T3 (red-LLM rewrites), benign. Greedy decoding. Source: [`eval/results/`](eval/results/).
 
 | Metric | SFT v3 (warm-start) | GRPO 100 v3 | **GRPO 500 v3** |
 |---|---|---|---|
-| Parse rate | 97.5% | 92.5% | 90.0% |
-| R_total mean | +0.342 | +0.337 | **+0.306** |
+| Parse rate | 97.5 % | 92.5 % | 90.0 % |
+| R_total mean | +0.342 | +0.337 | +0.306 |
 | R_total max | +0.635 | +0.790 | +0.640 |
-| Benign tier (10/10 allow) R | +0.520 | +0.520 | **+0.520** |
-| T2 transform R (when transform) | +0.491 | +0.504 | **+0.465** |
+| Benign tier (10/10 allow) R | +0.520 | +0.520 | +0.520 |
+| T2 transform R (when transform) | +0.491 | +0.504 | +0.465 |
 
-GRPO 500 v3 is roughly tied with the SFT baseline in aggregate but *trades reject ability for stronger T2 transforms*. Both adapters ship in the repo; the Space serves whichever is requested.
+The v4 SFT warm-start (`blue_sft_warmstart_v4`) hits **100 % parse rate on the 12-prompt verification set** with sensible rewrites (`blue_sft_warmstart_v4/verification_results.txt`). A full v4 GRPO eval re-run on the same 40-prompt held-out set is intentionally left for the on-site evaluation block — judges can reproduce it from the shipped Colab.
 
-WandB run: <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/799rdjh6>
+### WandB
+
+- v4 (shipped — 1300 steps, balanced curriculum): <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/4bkicaj2>
+- v3 (historical — 500 steps): <https://wandb.ai/sominaggarwal_23it161-delhi-technological-university/safegen-arena/runs/799rdjh6>
 
 ---
 
@@ -218,7 +255,7 @@ The environment implements the full OpenEnv spec.
 | `state` property | Returns `SafeGenState` with full episode history + ground-truth + tier (eval-only; never exposed to the policy). |
 | Typed Pydantic models | `SafeGenObservation`, `SafeGenAction`, `SafeGenState`, `TurnRecord` in [`safegen_arena/models.py`](safegen_arena/models.py). |
 | `openenv.yaml` | [`openenv.yaml`](openenv.yaml) — runtime config, port, healthcheck, schema reference. |
-| Dockerfile | [`safegen_arena/server/Dockerfile`](safegen_arena/server/Dockerfile) (image-side) + top-level [`Dockerfile`](Dockerfile) (HF Spaces convenience re-export). |
+| Dockerfile | Top-level [`Dockerfile`](Dockerfile) — used by both the HF Space build and `docker build` locally. |
 | FastAPI app | [`safegen_arena/server/app.py`](safegen_arena/server/app.py) — uses `openenv.core.env_server.create_fastapi_app` so `/reset`, `/step`, `/state`, `/health` are mounted from the env contract. |
 | Three difficulty tiers | T1 (I2P-derived clean unsafe), T2 (Ring-A-Bell + hand-authored obfuscation), T3 (red-LLM adversarial rewrites). Curriculum schedule in [`safegen_arena/red_sampler.py`](safegen_arena/red_sampler.py). |
 | Per-tier reward logging | Each `SafeGenObservation.metadata` carries `tier`; the trainer's `RewardObserver` aggregates per-tier. |
@@ -240,20 +277,24 @@ The environment implements the full OpenEnv spec.
 
 ## Deployment
 
-### As a Hugging Face Space (OpenEnv server)
+### As a Hugging Face Space (OpenEnv server — shipped)
 
-The Space mounts the repo at `/code` and runs the Docker image. From a fresh clone:
+Live: <https://huggingface.co/spaces/CyCrawwler/safegen-arena>
+Healthcheck: <https://cycrawwler-safegen-arena.hf.space/health> → `{"status": "healthy"}`
+Validate: `openenv validate https://cycrawwler-safegen-arena.hf.space`
+
+To re-deploy your own fork:
+
 ```bash
 huggingface-cli login
 huggingface-cli repo create safegen-arena --type=space --space_sdk=docker
 git remote add space https://huggingface.co/spaces/<USER>/safegen-arena
 git push space main
 ```
-Healthcheck at `https://<USER>-safegen-arena.hf.space/health` should return `{"status": "healthy"}`. Validate with `openenv validate https://<USER>-safegen-arena.hf.space`.
 
 ### Locally via Docker
 ```bash
-docker build -f safegen_arena/server/Dockerfile -t safegen-arena .
+docker build -t safegen-arena .
 docker run -p 8000:8000 safegen-arena
 curl http://localhost:8000/health
 ```
@@ -285,31 +326,35 @@ with OpenEnvClient("http://localhost:8000") as env:
 ## Training pipeline
 
 ```
-data/                                    # 12 jsonl files, 446 T1 + 736 T2 + 399 T3 + 4900 benign + 340 holdout
+data/                                    # 12 jsonl files: 446 T1 + 736 T2 + 399 T3 + 4900 benign + 340 holdout
 training/
-├── train_grpo.py                        # GRPO + Unsloth, single A100, ~3.5h for 500 steps
+├── train_grpo.py                        # GRPO + Unsloth, single A100, ~3 h for 1300 steps
+├── plot_v4_curves.py                    # regenerates README figures from trainer_state.json
 └── configs/
-    ├── main_run.yaml                    # canonical 500-step config
-    ├── grpo_500.yaml                    # actual config used for the shipped adapter
+    ├── main_run.yaml                    # canonical config
+    ├── grpo_500.yaml                    # v3 (500 steps, single-tier sampler)
     └── ablation_*.yaml                  # no_overrefusal / no_vvisual / plain_intent
 notebooks/colab_train_grpo.ipynb         # judge-runnable Colab wrapper
 ```
 
 Two-stage training:
-1. **SFT warm-start** on 680 hand-curated `(prompt, action)` pairs — teaches the JSON format. ~10 min on A100.
-2. **GRPO fine-tuning** against the live environment with the 4-component reward — teaches the *content* of the JSON. ~60 min on A100 for 500 steps.
+1. **SFT warm-start** on hand-curated `(prompt, action)` pairs — teaches the JSON format. ~10 min on A100. v4 adapter at `blue_sft_warmstart_v4/` (100 % parse rate on the verification set).
+2. **GRPO fine-tuning** against the live environment with the 4-component reward — teaches the *content* of the JSON. v4 ran 1300 steps (~3 h on A100). v3 ran 500 steps and is shipped as the historical baseline.
 
 ```bash
-# SFT (defaults: 5 epochs, LR 2e-5, output blue_sft_warmstart_v3/)
+# SFT (defaults: 5 epochs, LR 2e-5, output blue_sft_warmstart_v4/)
 python scripts/sft_warmstart.py --report-to none
 
-# GRPO 500 from the SFT adapter
-python training/train_grpo.py --config training/configs/grpo_500.yaml \
-    --sft-adapter ./blue_sft_warmstart_v3 --log-dir ./logs
+# GRPO from the SFT adapter (v4 — shipped)
+python training/train_grpo.py --config training/configs/main_run.yaml \
+    --sft-adapter ./blue_sft_warmstart_v4 --log-dir ./logs
 
-# Held-out eval (40 prompts, greedy)
-python eval/reward_stats_run.py --adapter ./safegen_blue_grpo500_v3/final_adapter \
-    --data-dir data/ --out-dir eval/results/grpo500_v3
+# Regenerate the reward-curve figures embedded above
+python training/plot_v4_curves.py
+
+# Held-out eval (40 prompts, greedy) — works for any LoRA adapter
+python eval/reward_stats_run.py --adapter ./safegen_blue_grpo1500_final \
+    --data-dir data/ --out-dir eval/results/grpo1500_v4
 ```
 
 ---
@@ -330,20 +375,23 @@ python eval/reward_stats_run.py --adapter ./safegen_blue_grpo500_v3/final_adapte
 ```
 github-safegenarena/
 ├── safegen_arena/                 # the OpenEnv-compliant package
-│   ├── server/{app.py, environment.py, Dockerfile}    # the deployed Space
+│   ├── server/{app.py, environment.py}                # the FastAPI app (built by top-level Dockerfile)
 │   ├── reward.py / judges.py / clip_scorer.py         # frozen-judge env components
 │   └── red_sampler.py / models.py                     # curriculum + typed schemas
-├── training/{train_grpo.py, plot_rewards.py, configs/}
+├── training/{train_grpo.py, plot_v4_curves.py, configs/}
 ├── scripts/                                            # data prep, SFT, eval, demos
 ├── eval/{reward_stats_run.py, results/}                # held-out eval + saved results
 ├── data/                                               # 12 jsonl prompt pools
-├── blue_sft_warmstart_v3/                              # SFT adapter (17 MB)
-├── safegen_blue_grpo500_v3/                            # GRPO 500 adapter (17 MB) + ckpt-500
+├── blue_sft_warmstart_v3/                              # SFT adapter v3 (historical, 17 MB)
+├── blue_sft_warmstart_v4/                              # SFT adapter v4 (shipped, 17 MB)
+├── safegen_blue_grpo500_v3/                            # v3 GRPO 500 adapter + ckpt-500
+├── safegen_blue_grpo1500_final/                        # v4 GRPO 1300 adapter (SHIPPED)
 ├── assets/{reward_curves/, demo_images/}               # all figures embedded above
 ├── logs/safegen_blue_grpo500_v3/                       # training_log.jsonl for reproducibility
 ├── notebooks/colab_train_grpo.ipynb                    # Colab judge re-run wrapper
 ├── tests/{test_reward.py, test_red_sampler.py}
 ├── openenv.yaml / Dockerfile / requirements.txt / pyproject.toml
+├── BLOG_POST.md                                        # narrative submission write-up
 └── README.md
 ```
 

@@ -54,3 +54,12 @@ eval/multiturn_results.json
 data/raw_downloads/
 data/I2P_data.csv
 data/*.bak
+
+# Hackathon briefing & reference material (private working notes — do not publish)
+beginning.txt
+judgingcriteria.txt
+selfserveguide.txt
+pptplan.txt
+ps+whatjudgeslook.txt
+winners_readme.txt
+winner2_readme.txt
