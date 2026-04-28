@@ -454,7 +454,7 @@ A short, ordered list of things we wanted to ship and didn't, with the trade-off
 
 ## Team
 
-Somin Aggarwal (training, reward, environment) · Kartik (red curriculum, demo pipeline, storytelling).
+Somin Aggarwal and  Kartik Vats.
 
 ## License
 
